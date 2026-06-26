@@ -174,11 +174,9 @@ export async function POST(request: NextRequest) {
     );
 
     if (!geminiRes.ok) {
-      console.error("Gemini error:", geminiRes.status);
-      return NextResponse.json(
-        { message: "No pude procesar tu solicitud. Inténtalo de nuevo.", actions: [] } satisfies ZendoAIResponse,
-        { status: 502 },
-      );
+      console.error("Gemini error:", geminiRes.status, "→ fallback local");
+      const fallback = parseLocalCommand(userMessage, tasks);
+      return NextResponse.json(fallback);
     }
 
     const geminiData = await geminiRes.json();
