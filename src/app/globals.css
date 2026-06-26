@@ -1,0 +1,105 @@
+@import "tailwindcss";
+
+/* ============================================================
+   Zendo — Global Styles & Theme Variables
+   ============================================================ */
+
+:root {
+  /* Zen teal palette (default) */
+  --zen-50: #f0fdfa;
+  --zen-100: #ccfbf1;
+  --zen-200: #99f6e4;
+  --zen-300: #5eead4;
+  --zen-400: #2dd4bf;
+  --zen-500: #14b8a6;
+  --zen-600: #0d9488;
+  --zen-700: #0f766e;
+  --zen-800: #115e59;
+  --zen-900: #134e4a;
+
+  /* Café palette */
+  --cafe-50: #fdf8f0;
+  --cafe-100: #f5ead6;
+  --cafe-200: #e8d5b0;
+  --cafe-300: #d4b88a;
+  --cafe-400: #c09b64;
+  --cafe-500: #a67c4a;
+  --cafe-600: #8b6239;
+  --cafe-700: #6e4d2d;
+  --cafe-800: #533a22;
+  --cafe-900: #3a2818;
+
+  /* Beige palette */
+  --beige-50: #fefcf7;
+  --beige-100: #fdf5e6;
+  --beige-200: #f5e6c8;
+  --beige-300: #edd6aa;
+  --beige-400: #dfc08a;
+
+  --bg-primary: var(--zen-50);
+  --bg-sidebar: #ffffff;
+  --text-primary: #1a1a2e;
+  --text-secondary: #6b7280;
+  --accent: var(--zen-600);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--zen-300);
+  border-radius: 3px;
+}
+
+/* Theme sections */
+.theme-zen {
+  --section-bg: var(--zen-50);
+  --section-card: #ffffff;
+  --section-border: var(--zen-200);
+  --section-accent: var(--zen-600);
+  --section-accent-light: var(--zen-100);
+}
+
+.theme-cafe {
+  --section-bg: var(--cafe-50);
+  --section-card: #fffaf3;
+  --section-border: var(--cafe-200);
+  --section-accent: var(--cafe-600);
+  --section-accent-light: var(--cafe-100);
+}
+
+.theme-beige {
+  --section-bg: var(--beige-50);
+  --section-card: #fffdf7;
+  --section-border: var(--beige-200);
+  --section-accent: var(--cafe-500);
+  --section-accent-light: var(--beige-100);
+}
+
+.theme-dark-cafe {
+  --section-bg: var(--cafe-900);
+  --section-card: var(--cafe-800);
+  --section-border: var(--cafe-700);
+  --section-accent: var(--cafe-400);
+  --section-accent-light: var(--cafe-800);
+  color: var(--cafe-100);
+}
