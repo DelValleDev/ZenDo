@@ -26,8 +26,8 @@ Abre [http://localhost:3000](http://localhost:3000). No necesitas login para usa
 |----------|-------|-------------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Cliente + servidor | URL del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cliente + servidor | Clave anónima (pública, con RLS) |
-| `GEMINI_API_KEY` | Solo servidor | API de Google Gemini para Zendo AI (opcional; sin ella usa parser local) |
-| `GEMINI_MODEL` | Solo servidor | Modelo Gemini (default: `gemini-2.0-flash-lite`) |
+| `GROQ_API_KEY` | Solo servidor | Groq gratis (opcional; sin ella usa parser local $0) |
+| `GROQ_MODEL` | Solo servidor | Modelo Groq (default: `llama-3.3-70b-versatile`) |
 | `NEXT_PUBLIC_APP_URL` | Metadata OG | URL de producción (opcional) |
 
 ## Supabase
@@ -65,7 +65,7 @@ npm start       # Probar producción localmente
 - [ ] Schema SQL ejecutado en Supabase remoto
 - [ ] Email auth habilitado
 - [ ] Redirect URLs configuradas
-- [ ] `GEMINI_API_KEY` en Vercel (si usas IA con Gemini)
+- [ ] `GROQ_API_KEY` en Vercel solo si quieres IA Groq (opcional; sin ella funciona gratis)
 - [ ] `npm run build` pasa sin errores
 
 ## Alternativa: Render

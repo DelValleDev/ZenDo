@@ -29,62 +29,70 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
-const FUNCTIONS = [
+const TOOLS = [
   {
-    name: "create_task",
-    description: "Crea una nueva tarea en la lista del usuario",
-    parameters: {
-      type: "object",
-      properties: {
-        title: { type: "string", description: "Título de la tarea" },
-        urgency: { type: "string", enum: ["low", "medium", "high"], description: "Nivel de urgencia" },
-        energy: { type: "string", enum: ["low", "medium", "high"], description: "Nivel de energía requerido" },
-        category: { type: "string", description: "Categoría: Trabajo, Estudio, Personal, Salud, Creatividad" },
-        due_date: { type: "string", description: "Fecha límite en ISO 8601" },
+    type: "function" as const,
+    function: {
+      name: "create_task",
+      description: "Crea una nueva tarea en la lista del usuario",
+      parameters: {
+        type: "object",
+        properties: {
+          title: { type: "string", description: "Título de la tarea" },
+          urgency: { type: "string", enum: ["low", "medium", "high"] },
+          energy: { type: "string", enum: ["low", "medium", "high"] },
+          category: { type: "string" },
+          due_date: { type: "string", description: "ISO 8601" },
+        },
+        required: ["title"],
       },
-      required: ["title"],
     },
   },
   {
-    name: "start_pomodoro",
-    description: "Inicia un temporizador Pomodoro con la duración especificada",
-    parameters: {
-      type: "object",
-      properties: {
-        duration_min: { type: "number", description: "Duración en minutos" },
-        type: { type: "string", enum: ["work", "short_break", "long_break"], description: "Tipo de sesión" },
+    type: "function" as const,
+    function: {
+      name: "start_pomodoro",
+      description: "Inicia un temporizador Pomodoro",
+      parameters: {
+        type: "object",
+        properties: {
+          duration_min: { type: "number" },
+          type: { type: "string", enum: ["work", "short_break", "long_break"] },
+        },
+        required: ["duration_min"],
       },
-      required: ["duration_min"],
     },
   },
   {
-    name: "complete_task",
-    description: "Marca una tarea como completada usando su ID",
-    parameters: {
-      type: "object",
-      properties: {
-        task_id: { type: "string", description: "ID de la tarea (de la lista proporcionada)" },
+    type: "function" as const,
+    function: {
+      name: "complete_task",
+      description: "Marca una tarea como completada",
+      parameters: {
+        type: "object",
+        properties: { task_id: { type: "string" } },
+        required: ["task_id"],
       },
-      required: ["task_id"],
     },
   },
   {
-    name: "delete_task",
-    description: "Elimina una tarea usando su ID",
-    parameters: {
-      type: "object",
-      properties: {
-        task_id: { type: "string", description: "ID de la tarea a eliminar" },
+    type: "function" as const,
+    function: {
+      name: "delete_task",
+      description: "Elimina una tarea",
+      parameters: {
+        type: "object",
+        properties: { task_id: { type: "string" } },
+        required: ["task_id"],
       },
-      required: ["task_id"],
     },
   },
   {
-    name: "stop_pomodoro",
-    description: "Detiene y reinicia el temporizador Pomodoro activo",
-    parameters: {
-      type: "object",
-      properties: {},
+    type: "function" as const,
+    function: {
+      name: "stop_pomodoro",
+      description: "Detiene el Pomodoro activo",
+      parameters: { type: "object", properties: {} },
     },
   },
 ];
@@ -100,22 +108,12 @@ function buildSystemPrompt(tasks: TaskSummary[]): string {
           .join("\n")
       : "(sin tareas)";
 
-  return `Eres Zendo AI, un asistente de productividad amable y eficiente.
-Tu trabajo es interpretar las solicitudes del usuario y ejecutar acciones en la app.
+  return `Eres Zendo AI, asistente de productividad. Ejecuta acciones con las herramientas disponibles.
 
-Tareas actuales del usuario:
+Tareas actuales:
 ${taskList}
 
-Reglas:
-- Si el usuario pide crear tareas, usa create_task.
-- Si pide completar o marcar una tarea, usa complete_task con el task_id correcto de la lista.
-- Si pide eliminar o borrar una tarea, usa delete_task con el task_id correcto.
-- Si pide iniciar un Pomodoro, usa start_pomodoro (por defecto 25 min, tipo "work").
-- Si pide parar o detener el pomodoro, usa stop_pomodoro.
-- Si pide "organizar mi día", crea 3-5 tareas sugeridas basadas en lo que diga.
-- Si no necesitas ejecutar ninguna función, simplemente responde con un mensaje útil.
-- Responde siempre en español.
-- Sé breve y zen. 🌿`;
+Reglas: español, breve, zen. Usa task_id de la lista para completar/eliminar.`;
 }
 
 export async function POST(request: NextRequest) {
@@ -146,69 +144,81 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
-    const systemPrompt = buildSystemPrompt(tasks);
-
-    if (!apiKey) {
-      const response = parseLocalCommand(userMessage, tasks);
-      return NextResponse.json(response);
+    const groqKey = process.env.GROQ_API_KEY;
+    if (groqKey) {
+      const groqResult = await callGroq(groqKey, userMessage, tasks);
+      if (groqResult) return NextResponse.json(groqResult);
     }
 
-    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash-lite";
-    const geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: "user", parts: [{ text: userMessage }] }],
-          tools: [{ functionDeclarations: FUNCTIONS }],
-          toolConfig: { functionCallingConfig: { mode: "AUTO" } },
-          generationConfig: {
-            temperature: 0.5,
-            maxOutputTokens: 512,
-          },
-        }),
-      },
-    );
-
-    if (!geminiRes.ok) {
-      console.error("Gemini error:", geminiRes.status, "→ fallback local");
-      const fallback = parseLocalCommand(userMessage, tasks);
-      return NextResponse.json(fallback);
-    }
-
-    const geminiData = await geminiRes.json();
-    const parts = geminiData.candidates?.[0]?.content?.parts ?? [];
-
-    const actions: ZendoAction[] = [];
-    let message = "";
-
-    for (const part of parts) {
-      if (part.functionCall) {
-        const { name, args = {} } = part.functionCall;
-        const built = buildActionFromFunction(name, args);
-        if (built) {
-          actions.push(built.action);
-          message = built.message;
-        }
-      } else if (part.text && !message) {
-        message = part.text;
-      }
-    }
-
-    if (!message && actions.length === 0) {
-      message = "No obtuve respuesta de la IA.";
-    }
-
-    return NextResponse.json({ message, actions } satisfies ZendoAIResponse);
+    return NextResponse.json(parseLocalCommand(userMessage, tasks));
   } catch (error) {
     console.error("Zendo AI error:", error);
     return NextResponse.json(
       { message: "Error interno del servidor", actions: [] } satisfies ZendoAIResponse,
       { status: 500 },
     );
+  }
+}
+
+async function callGroq(
+  apiKey: string,
+  userMessage: string,
+  tasks: TaskSummary[],
+): Promise<ZendoAIResponse | null> {
+  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: buildSystemPrompt(tasks) },
+          { role: "user", content: userMessage },
+        ],
+        tools: TOOLS,
+        tool_choice: "auto",
+        temperature: 0.4,
+        max_tokens: 400,
+      }),
+    });
+
+    if (!res.ok) {
+      console.error("Groq error:", res.status, "→ fallback local");
+      return null;
+    }
+
+    const data = await res.json();
+    const msg = data.choices?.[0]?.message;
+    if (!msg) return null;
+
+    const actions: ZendoAction[] = [];
+    let message = msg.content || "";
+
+    const toolCalls = msg.tool_calls ?? [];
+    for (const tc of toolCalls) {
+      const fnName = tc.function?.name;
+      let args: Record<string, unknown> = {};
+      try {
+        args = JSON.parse(tc.function?.arguments || "{}");
+      } catch {
+        args = {};
+      }
+      const built = buildActionFromFunction(fnName, args);
+      if (built) {
+        actions.push(built.action);
+        if (!message) message = built.message;
+      }
+    }
+
+    if (!message && actions.length === 0) return null;
+    return { message: message || "Listo.", actions };
+  } catch {
+    return null;
   }
 }
 
@@ -262,36 +272,42 @@ function buildActionFromFunction(
   }
 }
 
+function findTaskByHint(tasks: TaskSummary[], hint: string): TaskSummary | undefined {
+  const h = hint.toLowerCase().trim();
+  if (!h) return undefined;
+  return (
+    tasks.find((t) => t.title.toLowerCase() === h) ||
+    tasks.find((t) => t.title.toLowerCase().includes(h)) ||
+    tasks.find((t) => h.includes(t.title.toLowerCase()))
+  );
+}
+
 function parseLocalCommand(text: string, tasks: TaskSummary[]): ZendoAIResponse {
   const lower = text.toLowerCase().trim();
   const actions: ZendoAction[] = [];
 
-  const pomodoroMatch = lower.match(
-    /(?:pon|inicia|empieza|start|arranca).*(?:pomodoro|timer|temporizador).*?(\d+)\s*min/,
+  // Pomodoro con minutos
+  const pomodoroMin = lower.match(
+    /(\d+)\s*(?:min(?:utos?)?|m)\b.*(?:pomodoro|timer|temporizador|enfoc|focus)|(?:pomodoro|timer|temporizador).*?(\d+)\s*(?:min(?:utos?)?|m)\b/,
   );
-  if (pomodoroMatch) {
-    const mins = parseInt(pomodoroMatch[1], 10);
-    actions.push({
-      type: "start_pomodoro",
-      payload: { duration_min: mins, type: "work" },
-    });
+  if (pomodoroMin) {
+    const mins = parseInt(pomodoroMin[1] || pomodoroMin[2], 10);
+    actions.push({ type: "start_pomodoro", payload: { duration_min: mins, type: "work" } });
     return { message: `⏱️ Pomodoro de ${mins} min iniciado`, actions };
   }
 
-  if (/(?:pon|inicia|empieza|start).*(?:pomodoro|timer)/.test(lower)) {
-    actions.push({
-      type: "start_pomodoro",
-      payload: { duration_min: 25, type: "work" },
-    });
+  if (/(?:pon|inicia|empieza|start|arranca|abre).*(?:pomodoro|timer|temporizador|enfoque)/.test(lower)) {
+    actions.push({ type: "start_pomodoro", payload: { duration_min: 25, type: "work" } });
     return { message: "⏱️ Pomodoro de 25 min iniciado", actions };
   }
 
-  if (/(?:para|deten|stop).*(?:pomodoro|timer)/.test(lower)) {
+  if (/(?:para|deten|stop|cancela).*(?:pomodoro|timer|temporizador)/.test(lower)) {
     actions.push({ type: "stop_pomodoro", payload: {} });
     return { message: "⏹️ Pomodoro detenido", actions };
   }
 
-  if (/organiz.*(?:mi|el)\s*d[ií]a/.test(lower)) {
+  // Organizar día
+  if (/organiz.*(?:mi|el)\s*d[ií]a|planifica.*d[ií]a/.test(lower)) {
     const suggestions = [
       { title: "Revisar correos y mensajes", urgency: "medium" as const, category: "Trabajo" },
       { title: "Tarea más importante del día", urgency: "high" as const, category: "Trabajo" },
@@ -311,33 +327,55 @@ function parseLocalCommand(text: string, tasks: TaskSummary[]): ZendoAIResponse 
     };
   }
 
-  const completeMatch = lower.match(/(?:complet|marca|termin).*(?:tarea|task)/);
-  if (completeMatch && tasks.length > 0) {
-    const pending = tasks.find((t) => !t.completed);
-    if (pending) {
-      actions.push({ type: "complete_task", payload: { task_id: pending.id } });
-      return { message: `✓ Tarea completada: "${pending.title}"`, actions };
+  // Listar tareas
+  if (/(?:qué|que|lista|muéstrame|muestrame|cuántas|cuantas).*(?:tareas|pendiente)/.test(lower)) {
+    const pending = tasks.filter((t) => !t.completed);
+    if (pending.length === 0) {
+      return { message: "✨ No tienes tareas pendientes.", actions: [] };
+    }
+    const list = pending.map((t) => `• ${t.title}`).join("\n");
+    return { message: `Tienes ${pending.length} pendiente(s):\n${list}`, actions: [] };
+  }
+
+  // Completar tarea (por nombre o primera pendiente)
+  const completeHint = lower.match(
+    /(?:complet|marca|termin|hecho|listo).*(?:tarea|task)?\s*[:\-]?\s*(.+)/,
+  );
+  if (completeHint || /(?:complet|marca|termin).*(?:tarea|task)/.test(lower)) {
+    const hint = completeHint?.[1]?.trim();
+    const task = hint ? findTaskByHint(tasks, hint) : tasks.find((t) => !t.completed);
+    if (task) {
+      actions.push({ type: "complete_task", payload: { task_id: task.id } });
+      return { message: `✓ Tarea completada: "${task.title}"`, actions };
     }
   }
 
-  const deleteMatch = lower.match(/(?:elimina|borra|quita).*(?:tarea|task)/);
-  if (deleteMatch && tasks.length > 0) {
-    const task = tasks[tasks.length - 1];
-    actions.push({ type: "delete_task", payload: { task_id: task.id } });
-    return { message: `🗑️ Tarea eliminada: "${task.title}"`, actions };
+  // Eliminar tarea
+  const deleteHint = lower.match(/(?:elimina|borra|quita).*(?:tarea|task)?\s*[:\-]?\s*(.+)/);
+  if (deleteHint || /(?:elimina|borra|quita).*(?:tarea|task)/.test(lower)) {
+    const hint = deleteHint?.[1]?.trim();
+    const task = hint
+      ? findTaskByHint(tasks, hint)
+      : tasks.filter((t) => !t.completed).at(-1);
+    if (task) {
+      actions.push({ type: "delete_task", payload: { task_id: task.id } });
+      return { message: `🗑️ Tarea eliminada: "${task.title}"`, actions };
+    }
   }
 
-  const taskMatch = lower.match(/(?:crea|añade|agrega|nueva)\s*(?:tarea|task):?\s*(.+)/);
+  // Crear tarea
+  const taskMatch = lower.match(
+    /(?:crea|añade|agrega|nueva|apunta|recordar|recuérdame|recuerdame)\s*(?:tarea|task|que)?\s*[:\-]?\s*(.+)/,
+  );
   if (taskMatch) {
-    actions.push({
-      type: "create_task",
-      payload: { title: taskMatch[1].trim() },
-    });
-    return { message: `✅ Tarea creada: "${taskMatch[1].trim()}"`, actions };
+    const title = taskMatch[1].trim();
+    actions.push({ type: "create_task", payload: { title } });
+    return { message: `✅ Tarea creada: "${title}"`, actions };
   }
 
+  // Estudiar + pomodoro
   const studyMatch = lower.match(
-    /(?:tengo que|necesito|debo)\s+(?:estudiar|practicar|trabajar en)\s+(.+?)(?:\s+(\d+)\s*h(?:oras?)?)?$/,
+    /(?:tengo que|necesito|debo|voy a)\s+(?:estudiar|practicar|trabajar en)\s+(.+?)(?:\s+(\d+)\s*h(?:oras?)?)?$/,
   );
   if (studyMatch) {
     const subject = studyMatch[1].trim();
@@ -356,9 +394,18 @@ function parseLocalCommand(text: string, tasks: TaskSummary[]): ZendoAIResponse 
     };
   }
 
+  // Saludos / ayuda
+  if (/^(hola|hey|buenas|ayuda|help)\b/.test(lower)) {
+    return {
+      message:
+        "🌿 Hola, soy Zendo AI (modo gratuito). Puedo:\n• Crear tareas: \"Crea tarea: Comprar leche\"\n• Pomodoro: \"Pon 25 min de pomodoro\"\n• Organizar: \"Organiza mi día\"\n• Completar: \"Marca tarea: estudiar\"",
+      actions: [],
+    };
+  }
+
   return {
     message:
-      'No estoy seguro de qué quieres hacer. Prueba con:\n• "Crea tarea: Estudiar física"\n• "Pon un pomodoro de 25 min"\n• "Organiza mi día"',
+      'No entendí bien. Prueba:\n• "Crea tarea: Estudiar física"\n• "25 min de pomodoro"\n• "Organiza mi día"\n• "Marca tarea: comprar leche"',
     actions: [],
   };
 }
