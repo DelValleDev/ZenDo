@@ -128,7 +128,7 @@ export default function AIChat() {
           content:
             err instanceof Error
               ? err.message
-              : "Lo siento, hubo un error. Verifica que tu API key esté configurada en .env.local.",
+              : "Lo siento, hubo un error. Verifica GEMINI_API_KEY en .env.local o Vercel.",
         },
       ]);
     } finally {

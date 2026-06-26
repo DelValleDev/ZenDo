@@ -26,7 +26,8 @@ Abre [http://localhost:3000](http://localhost:3000). No necesitas login para usa
 |----------|-------|-------------|
 | `NEXT_PUBLIC_SUPABASE_URL` | Cliente + servidor | URL del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cliente + servidor | Clave anónima (pública, con RLS) |
-| `OPENAI_API_KEY` | Solo servidor | API de OpenAI para Zendo AI (opcional; sin ella usa parser local) |
+| `GEMINI_API_KEY` | Solo servidor | API de Google Gemini para Zendo AI (opcional; sin ella usa parser local) |
+| `GEMINI_MODEL` | Solo servidor | Modelo Gemini (default: `gemini-2.0-flash-lite`) |
 | `NEXT_PUBLIC_APP_URL` | Metadata OG | URL de producción (opcional) |
 
 ## Supabase
@@ -64,7 +65,7 @@ npm start       # Probar producción localmente
 - [ ] Schema SQL ejecutado en Supabase remoto
 - [ ] Email auth habilitado
 - [ ] Redirect URLs configuradas
-- [ ] `OPENAI_API_KEY` en Vercel (si usas IA con GPT)
+- [ ] `GEMINI_API_KEY` en Vercel (si usas IA con Gemini)
 - [ ] `npm run build` pasa sin errores
 
 ## Alternativa: Render

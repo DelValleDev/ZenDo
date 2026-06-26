@@ -146,7 +146,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const apiKey = process.env.OPENAI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY;
     const systemPrompt = buildSystemPrompt(tasks);
 
     if (!apiKey) {
@@ -154,109 +154,54 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(response);
     }
 
-    const openaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash-lite";
+    const geminiRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: "user", parts: [{ text: userMessage }] }],
+          tools: [{ functionDeclarations: FUNCTIONS }],
+          toolConfig: { functionCallingConfig: { mode: "AUTO" } },
+          generationConfig: {
+            temperature: 0.5,
+            maxOutputTokens: 512,
+          },
+        }),
       },
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userMessage },
-        ],
-        functions: FUNCTIONS,
-        function_call: "auto",
-        temperature: 0.7,
-        max_tokens: 1000,
-      }),
-    });
+    );
 
-    if (!openaiRes.ok) {
-      console.error("OpenAI error:", openaiRes.status);
+    if (!geminiRes.ok) {
+      console.error("Gemini error:", geminiRes.status);
       return NextResponse.json(
         { message: "No pude procesar tu solicitud. Inténtalo de nuevo.", actions: [] } satisfies ZendoAIResponse,
         { status: 502 },
       );
     }
 
-    const openaiData = await openaiRes.json();
-    const choice = openaiData.choices?.[0];
-
-    if (!choice) {
-      return NextResponse.json({
-        message: "No obtuve respuesta de la IA.",
-        actions: [],
-      } satisfies ZendoAIResponse);
-    }
+    const geminiData = await geminiRes.json();
+    const parts = geminiData.candidates?.[0]?.content?.parts ?? [];
 
     const actions: ZendoAction[] = [];
     let message = "";
 
-    if (choice.message?.function_call) {
-      const fnCall = choice.message.function_call;
-      const fnName = fnCall.name;
-      let args: Record<string, unknown> = {};
-
-      try {
-        args = JSON.parse(fnCall.arguments);
-      } catch {
-        args = {};
+    for (const part of parts) {
+      if (part.functionCall) {
+        const { name, args = {} } = part.functionCall;
+        const built = buildActionFromFunction(name, args);
+        if (built) {
+          actions.push(built.action);
+          message = built.message;
+        }
+      } else if (part.text && !message) {
+        message = part.text;
       }
+    }
 
-      switch (fnName) {
-        case "create_task":
-          actions.push({
-            type: "create_task",
-            payload: {
-              title: String(args.title || "Nueva tarea"),
-              urgency: (args.urgency as "low" | "medium" | "high") || undefined,
-              energy: (args.energy as "low" | "medium" | "high") || undefined,
-              category: args.category ? String(args.category) : undefined,
-              due_date: args.due_date ? String(args.due_date) : undefined,
-            },
-          });
-          message = `✅ Tarea creada: "${args.title}"`;
-          break;
-
-        case "start_pomodoro":
-          actions.push({
-            type: "start_pomodoro",
-            payload: {
-              duration_min: Number(args.duration_min) || 25,
-              type: (args.type as "work" | "short_break" | "long_break") || "work",
-            },
-          });
-          message = `⏱️ Pomodoro de ${args.duration_min || 25} min iniciado`;
-          break;
-
-        case "complete_task":
-          actions.push({
-            type: "complete_task",
-            payload: { task_id: String(args.task_id) },
-          });
-          message = "✓ Tarea completada";
-          break;
-
-        case "delete_task":
-          actions.push({
-            type: "delete_task",
-            payload: { task_id: String(args.task_id) },
-          });
-          message = "🗑️ Tarea eliminada";
-          break;
-
-        case "stop_pomodoro":
-          actions.push({ type: "stop_pomodoro", payload: {} });
-          message = "⏹️ Pomodoro detenido";
-          break;
-
-        default:
-          message = choice.message?.content || "Listo.";
-      }
-    } else {
-      message = choice.message?.content || "No tengo una respuesta para eso.";
+    if (!message && actions.length === 0) {
+      message = "No obtuve respuesta de la IA.";
     }
 
     return NextResponse.json({ message, actions } satisfies ZendoAIResponse);
@@ -266,6 +211,56 @@ export async function POST(request: NextRequest) {
       { message: "Error interno del servidor", actions: [] } satisfies ZendoAIResponse,
       { status: 500 },
     );
+  }
+}
+
+function buildActionFromFunction(
+  fnName: string,
+  args: Record<string, unknown>,
+): { action: ZendoAction; message: string } | null {
+  switch (fnName) {
+    case "create_task":
+      return {
+        action: {
+          type: "create_task",
+          payload: {
+            title: String(args.title || "Nueva tarea"),
+            urgency: (args.urgency as "low" | "medium" | "high") || undefined,
+            energy: (args.energy as "low" | "medium" | "high") || undefined,
+            category: args.category ? String(args.category) : undefined,
+            due_date: args.due_date ? String(args.due_date) : undefined,
+          },
+        },
+        message: `✅ Tarea creada: "${args.title}"`,
+      };
+    case "start_pomodoro":
+      return {
+        action: {
+          type: "start_pomodoro",
+          payload: {
+            duration_min: Number(args.duration_min) || 25,
+            type: (args.type as "work" | "short_break" | "long_break") || "work",
+          },
+        },
+        message: `⏱️ Pomodoro de ${args.duration_min || 25} min iniciado`,
+      };
+    case "complete_task":
+      return {
+        action: { type: "complete_task", payload: { task_id: String(args.task_id) } },
+        message: "✓ Tarea completada",
+      };
+    case "delete_task":
+      return {
+        action: { type: "delete_task", payload: { task_id: String(args.task_id) } },
+        message: "🗑️ Tarea eliminada",
+      };
+    case "stop_pomodoro":
+      return {
+        action: { type: "stop_pomodoro", payload: {} },
+        message: "⏹️ Pomodoro detenido",
+      };
+    default:
+      return null;
   }
 }
 
