@@ -27,7 +27,16 @@ Abre [http://localhost:3000](http://localhost:3000). No necesitas login para usa
 | `NEXT_PUBLIC_SUPABASE_URL` | Cliente + servidor | URL del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Cliente + servidor | Clave anónima (pública, con RLS) |
 | `GROQ_API_KEY` | Solo servidor | Groq gratis (opcional; sin ella usa parser local $0) |
-| `GROQ_MODEL` | Solo servidor | Modelo Groq (default: `llama-3.3-70b-versatile`) |
+| `GROQ_MODEL` | Solo servidor | Modelo Groq (default: `qwen/qwen3-32b`) |
+
+### Modelos Groq recomendados (todos con tier gratuito)
+
+| Modelo | Cuándo usarlo |
+|--------|----------------|
+| **`qwen/qwen3-32b`** (default) | Mejor equilibrio: barato, entiende español, ejecuta varias acciones (tarea + pomodoro) |
+| `llama-3.3-70b-versatile` | Máxima calidad en tools; más caro en tokens |
+| `openai/gpt-oss-20b` | El más barato; a veces falla si pides 2 cosas a la vez |
+| Parser local (sin key) | $0 siempre; frases simples en español |
 | `NEXT_PUBLIC_APP_URL` | Metadata OG | URL de producción (opcional) |
 
 ## Supabase

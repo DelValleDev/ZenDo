@@ -165,7 +165,7 @@ async function callGroq(
   userMessage: string,
   tasks: TaskSummary[],
 ): Promise<ZendoAIResponse | null> {
-  const model = process.env.GROQ_MODEL || "llama-3.3-70b-versatile";
+  const model = process.env.GROQ_MODEL || "qwen/qwen3-32b";
 
   try {
     const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
